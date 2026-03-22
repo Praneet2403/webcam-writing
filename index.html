@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirDraw — Draw in the Air with Hand Gestures</title>
+  <meta name="description" content="AirDraw lets you draw in the air using hand gestures tracked through your webcam. Powered by MediaPipe Hands." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- MediaPipe Dependencies -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <!-- App Styles -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Hidden video element for webcam feed -->
+  <video id="video" autoplay playsinline></video>
+
+  <!-- Drawing canvas (fullscreen) -->
+  <canvas id="canvas"></canvas>
+
+  <!-- Loading overlay -->
+  <div id="loader" class="loader">
+    <div class="loader-spinner"></div>
+    <p class="loader-text">Initializing Hand Tracking…</p>
+    <p class="loader-subtext">Please allow camera access</p>
+  </div>
+
+  <!-- Top bar: status badges -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-icon">✦</span>
+      <span class="brand-name">AirDraw</span>
+    </div>
+    <div class="status-badges">
+      <span id="trackingStatus" class="badge badge--inactive">
+        <span class="badge-dot"></span> No Hand Detected
+      </span>
+      <span id="drawingStatus" class="badge badge--hidden">
+        <span class="badge-dot"></span> Drawing
+      </span>
+      <span class="badge badge--info">
+        <span class="badge-dot badge-dot--info"></span> Strokes: <span id="strokeCount">0</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Toolbar panel (left side) -->
+  <aside class="toolbar">
+    <div class="toolbar-section">
+      <label class="toolbar-label">Color</label>
+      <div class="color-palette">
+        <button class="color-swatch active" data-color="#00E5FF" style="--swatch-color: #00E5FF;" title="Cyan" aria-label="Cyan"></button>
+        <button class="color-swatch" data-color="#FF4D6A" style="--swatch-color: #FF4D6A;" title="Rose" aria-label="Rose"></button>
+        <button class="color-swatch" data-color="#A855F7" style="--swatch-color: #A855F7;" title="Purple" aria-label="Purple"></button>
+        <button class="color-swatch" data-color="#34D399" style="--swatch-color: #34D399;" title="Emerald" aria-label="Emerald"></button>
+        <button class="color-swatch" data-color="#FACC15" style="--swatch-color: #FACC15;" title="Amber" aria-label="Amber"></button>
+        <button class="color-swatch" data-color="#FB923C" style="--swatch-color: #FB923C;" title="Orange" aria-label="Orange"></button>
+        <button class="color-swatch" data-color="#FFFFFF" style="--swatch-color: #FFFFFF;" title="White" aria-label="White"></button>
+      </div>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toolbar-section">
+      <label class="toolbar-label" for="brushSize">
+        Brush <span id="brushSizeLabel" class="toolbar-value">5px</span>
+      </label>
+      <input type="range" id="brushSize" min="1" max="30" value="5" class="slider" />
+    </div>
+
+    <div class="toolbar-section">
+      <label class="toolbar-label" for="glowIntensity">
+        Glow <span id="glowLabel" class="toolbar-value">18</span>
+      </label>
+      <input type="range" id="glowIntensity" min="0" max="60" value="18" class="slider" />
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toolbar-actions">
+      <button id="undoBtn" class="action-btn" title="Undo (Z)" aria-label="Undo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        <span>Undo</span>
+      </button>
+      <button id="clearBtn" class="action-btn action-btn--danger" title="Clear (Space)" aria-label="Clear">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        <span>Clear</span>
+      </button>
+      <button id="saveBtn" class="action-btn action-btn--save" title="Save (S)" aria-label="Save image">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Save</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Instructions Panel -->
+  <div id="instructions" class="instructions-panel">
+    <div class="instructions-header">
+      <h2 class="instructions-title">✋ How to Use</h2>
+      <button id="dismissInstructions" class="dismiss-btn" title="Close" aria-label="Dismiss instructions">&times;</button>
+    </div>
+    <ul class="instructions-list">
+      <li><strong>Pinch</strong> index finger &amp; thumb to draw</li>
+      <li><strong>Release</strong> to stop drawing</li>
+      <li><strong>Fist</strong> hold for 1s to clear canvas</li>
+      <li>Press <kbd>Z</kbd> to undo, <kbd>Space</kbd> to clear</li>
+      <li>Press <kbd>S</kbd> to save, <kbd>H</kbd> to toggle this guide</li>
+    </ul>
+  </div>
+
+  <!-- App Script -->
+  <script src="app.js"></script>
+</body>
+</html>
